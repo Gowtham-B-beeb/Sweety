@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Activity, HeartPulse, LayoutDashboard, Plus,
   LogOut, Trash2, Edit3, Droplets, CalendarDays,
@@ -24,6 +24,7 @@ function App() {
   const [token, setToken] = useState(
     localStorage.getItem("sweetyToken")
   );
+
   const [user, setUser] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem("sweetyUser")) || null;
@@ -32,7 +33,10 @@ function App() {
     }
   });
 
-  const [page, setPage] = useState("login");
+  const [page, setPage] = useState(
+    token && user ? "dashboard" : "login"
+  );
+
   const [readings, setReadings] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -52,13 +56,6 @@ function App() {
     slot: "morning_fasting",
     glucose_level: ""
   });
-
-  useEffect(() => {
-    if (token && user) {
-      setPage("dashboard");
-      fetchReadings(token);
-    }
-  }, []);
 
   const apiRequest = async (endpoint, options = {}) => {
     const response = await fetch(`${API_URL}${endpoint}`, {
@@ -80,6 +77,8 @@ function App() {
   };
 
   const fetchReadings = async (authToken = token) => {
+    if (!authToken) return;
+
     try {
       setLoading(true);
 
@@ -156,6 +155,7 @@ function App() {
         setUser(data.user);
         setPage("dashboard");
         setSuccess("Welcome to Sweety!");
+
         await fetchReadings(data.token);
       }
     } catch (err) {
@@ -168,12 +168,14 @@ function App() {
   const logout = () => {
     localStorage.removeItem("sweetyToken");
     localStorage.removeItem("sweetyUser");
+
     setToken(null);
     setUser(null);
     setReadings([]);
     setPage("login");
     setError("");
     setSuccess("");
+    setEditingId(null);
   };
 
   const handleReadingChange = (e) => {
@@ -245,6 +247,7 @@ function App() {
 
     try {
       setError("");
+
       const data = await apiRequest(`/api/readings/${id}`, {
         method: "DELETE"
       });
@@ -391,6 +394,7 @@ function App() {
             {page === "register"
               ? "Already have an account?"
               : "Don't have an account?"}
+
             <button
               onClick={() => {
                 setPage(page === "register" ? "login" : "register");
@@ -423,6 +427,7 @@ function App() {
         <div className="sidebar-brand">
           <div className="logo-icon"><HeartPulse size={25} /></div>
           <h2>Sweety<span>.</span></h2>
+
           <button
             className="close-sidebar"
             onClick={() => setSidebarOpen(false)}
@@ -713,6 +718,7 @@ function App() {
                       <th>Actions</th>
                     </tr>
                   </thead>
+
                   <tbody>
                     {[...readings]
                       .sort(
@@ -738,6 +744,7 @@ function App() {
                               >
                                 <Edit3 size={17} />
                               </button>
+
                               <button
                                 className="delete-button"
                                 title="Delete"

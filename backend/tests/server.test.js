@@ -1,0 +1,157 @@
+
+const { test, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+const request = require("supertest");
+
+const app = require("../server");
+const pool = require("../db");
+
+let token;
+let userId;
+let readingId;
+
+const testEmail = `sweety-test-${Date.now()}@example.com`;
+const testPassword = "TestPassword@123";
+
+const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+}).format(new Date());
+
+before(async () => {
+    const registerResponse = await request(app)
+        .post("/api/register")
+        .send({
+            name: "Sweety Test User",
+            email: testEmail,
+            password: testPassword,
+        });
+
+    assert.equal(registerResponse.status, 201);
+
+    userId =
+        registerResponse.body.user?.id ||
+        registerResponse.body.id;
+
+    const loginResponse = await request(app)
+        .post("/api/login")
+        .send({
+            email: testEmail,
+            password: testPassword,
+        });
+
+    assert.equal(loginResponse.status, 200);
+
+    token = loginResponse.body.token;
+    assert.ok(token);
+});
+
+after(async () => {
+    if (userId) {
+        await pool.query(
+            "DELETE FROM readings WHERE user_id = $1",
+            [userId]
+        );
+
+        await pool.query(
+            "DELETE FROM users WHERE id = $1",
+            [userId]
+        );
+    }
+
+    await pool.end();
+});
+
+test("Protected route rejects requests without token", async () => {
+    const response = await request(app).get("/api/readings");
+    assert.equal(response.status, 401);
+});
+
+test("Creates a glucose reading", async () => {
+    const response = await request(app)
+        .post("/api/readings")
+        .set("Authorization", `Bearer ${token}`)
+        .send({
+            reading_date: today,
+            slot: "morning_fasting",
+            glucose_level: 110,
+        });
+
+    assert.equal(response.status, 201);
+
+    const reading = response.body.reading || response.body;
+    readingId = reading.id;
+
+    assert.ok(readingId);
+    assert.equal(Number(reading.glucose_level), 110);
+});
+
+test("Rejects duplicate readings", async () => {
+    const response = await request(app)
+        .post("/api/readings")
+        .set("Authorization", `Bearer ${token}`)
+        .send({
+            reading_date: today,
+            slot: "morning_fasting",
+            glucose_level: 120,
+        });
+
+    assert.equal(response.status, 409);
+});
+
+test("Rejects invalid glucose values", async () => {
+    const response = await request(app)
+        .post("/api/readings")
+        .set("Authorization", `Bearer ${token}`)
+        .send({
+            reading_date: today,
+            slot: "after_breakfast",
+            glucose_level: 700,
+        });
+
+    assert.equal(response.status, 400);
+});
+
+test("Fetches user's readings", async () => {
+    const response = await request(app)
+        .get("/api/readings")
+        .set("Authorization", `Bearer ${token}`);
+
+    assert.equal(response.status, 200);
+
+    const readings = response.body.readings || response.body;
+    assert.ok(Array.isArray(readings));
+    assert.ok(readings.some((item) => item.id === readingId));
+});
+
+test("Fetches a single reading", async () => {
+    const response = await request(app)
+        .get(`/api/readings/${readingId}`)
+        .set("Authorization", `Bearer ${token}`);
+
+    assert.equal(response.status, 200);
+});
+
+test("Updates a reading", async () => {
+    const response = await request(app)
+        .put(`/api/readings/${readingId}`)
+        .set("Authorization", `Bearer ${token}`)
+        .send({
+            reading_date: today,
+            slot: "after_breakfast",
+            glucose_level: 115,
+        });
+
+    assert.equal(response.status, 200);
+});
+
+test("Deletes a reading", async () => {
+    const response = await request(app)
+        .delete(`/api/readings/${readingId}`)
+        .set("Authorization", `Bearer ${token}`);
+
+    assert.equal(response.status, 200);
+});
+

@@ -451,6 +451,15 @@ app.delete("/api/readings/:id", authenticateToken, async (req, res) => {
 // START SERVER
 // ==================================
 
-app.listen(PORT, () => {
-    console.log(`Server running on http://localhost:${PORT}`);
-});
+// ==================================
+// START SERVER
+// ==================================
+
+if (require.main === module) {
+    app.listen(PORT, () => {
+        console.log(`Server running on http://localhost:${PORT}`);
+    });
+}
+
+// Export app for automated testing
+module.exports = app;
